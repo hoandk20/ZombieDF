@@ -123,7 +123,7 @@ export function navigate(p, dir) {
 
 // ---------- vẽ ----------
 export function drawPage(ctx, p, time) {
-  if (!p.laid) { layout(ctx, p); ensureFocus(p); scrollToFocus(p); }
+  if (!p.laid) { layout(ctx, p); ensureFocus(p); if (p.startTop) p.scroll = 0; else scrollToFocus(p); }
   const viewH = p.h - (p.footer.length ? 64 : 0);
   const cur = focused(p);
   ctx.save();

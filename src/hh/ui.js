@@ -176,7 +176,7 @@ export class HandheldUI extends UI {
       ...pad.map(([k, v]) => ({ t: 'p', text: `${k}: ${v}`, color: C.text })),
       { t: 'btn', label: L('Quay lại', 'Back'), act: 'menu', primary: true },
     ];
-    this.setPage(makePage({ id: 'help', x: 60, y: 24, w: 840, h: 470, blocks, backAct: 'menu' }));
+    this.setPage(makePage({ id: 'help', x: 60, y: 24, w: 840, h: 470, blocks, backAct: 'menu', startTop: true }));
   }
 
   chooseDifficulty() {
