@@ -13,7 +13,7 @@ import { saveGame } from './save.js';
 import { drawShot } from './cine.js';
 import { L } from './i18n.js';
 import { PixelFx, PFX_PAL } from './pfx.js';
-import { pixelState, pixelSprite, blit, pixelizeBackground, PX, bakeBudget } from './pixel.js';
+import { pixelState, pixelSprite, blit, pixelizeBackground, PX, bakeBudget, drawGlow } from './pixel.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -972,7 +972,7 @@ export class Game {
 
   addParticle(p) {
     p.max = p.life;
-    if (this.particles.length < MAX_PARTICLES) this.particles.push(p);
+    if (this.particles.length < (this.lite ? 160 : MAX_PARTICLES)) this.particles.push(p);
   }
 
   // ---------- Update ----------
@@ -1910,7 +1910,15 @@ export class Game {
     if (inGame) {
       const danger = hpRatio < 0.3 ? (1 - hpRatio / 0.3) * (0.55 + Math.sin(this.time * 6) * 0.25) : 0;
       const red = Math.min(0.75, danger * 0.6 + this.hurtFlash);
-      if (red > 0.01) {
+      if (red > 0.01 && this.lite) { // viền đỏ dựng sẵn
+        ctx.globalAlpha = red;
+        ctx.drawImage(this.liteSprite('redvig', W, H, (g) => {
+          const rv = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.95);
+          rv.addColorStop(0, 'rgba(160,0,0,0)'); rv.addColorStop(1, 'rgba(160,0,0,1)');
+          g.fillStyle = rv; g.fillRect(0, 0, W, H);
+        }), 0, 0, W, H);
+        ctx.globalAlpha = 1;
+      } else if (red > 0.01) {
         const rv = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.95);
         rv.addColorStop(0, 'rgba(160,0,0,0)');
         rv.addColorStop(1, `rgba(160,0,0,${red})`);
@@ -1919,7 +1927,7 @@ export class Game {
       }
     }
 
-    if (inGame && hpRatio < 0.35) { // sắp vỡ: màu sắc nhạt dần
+    if (inGame && hpRatio < 0.35 && !this.lite) { // sắp vỡ: màu sắc nhạt dần (bỏ ở chế độ nhẹ: phép trộn màu toàn màn hình rất nặng)
       ctx.globalCompositeOperation = 'saturation';
       ctx.fillStyle = `rgba(128,128,128,${(1 - hpRatio / 0.35) * 0.75})`;
       ctx.fillRect(0, 0, W, H);
@@ -2141,7 +2149,12 @@ export class Game {
 
   drawBlackout(ctx) {
     if (!this.mods.blackout) return;
-    if (!this.darkCanvas) { this.darkCanvas = document.createElement('canvas'); this.darkCanvas.width = W; this.darkCanvas.height = H; }
+    if (!this.darkCanvas) { // chế độ nhẹ: lớp tối ở lưới pixel (1/4 số điểm)
+      this.darkCanvas = document.createElement('canvas');
+      const k = this.lite ? PX : 1;
+      this.darkCanvas.width = W / k; this.darkCanvas.height = H / k;
+      this.darkCanvas.getContext('2d').setTransform(1 / k, 0, 0, 1 / k, 0, 0);
+    }
     const g = this.darkCanvas.getContext('2d');
     const vy = hasPerk(this.data, 'vy') || this.data.floodlight;
     g.globalCompositeOperation = 'source-over';
@@ -2150,6 +2163,7 @@ export class Game {
     g.fillRect(0, 0, W, H);
     g.globalCompositeOperation = 'destination-out';
     const hole = (x, y, r, a = 1) => {
+      if (this.lite) { drawGlow(g, x, y, r, '0,0,0', a, 0.7); return; }
       const gr = g.createRadialGradient(x, y, 0, x, y, r);
       gr.addColorStop(0, `rgba(0,0,0,${a})`);
       gr.addColorStop(0.6, `rgba(0,0,0,${a * 0.7})`);
@@ -2164,7 +2178,7 @@ export class Game {
     for (const c of this.crates) hole(c.x, c.y - 20, 60, 0.8);
     for (const z of this.zombies) if ((z.burnT > 0 || z.T.burner) && z.alive) hole(z.x, z.foot - z.h / 2, 70, 0.8);
     for (const dr of this.drones) hole(dr.x, dr.y + 60, 90, 0.6);
-    ctx.drawImage(this.darkCanvas, 0, 0);
+    ctx.drawImage(this.darkCanvas, 0, 0, W, H);
   }
 
   drawDawn(ctx) {
@@ -2232,6 +2246,7 @@ export class Game {
 
   drawLight(ctx, x, y, r, color, a) {
     if (a <= 0) return;
+    if (this.lite) { drawGlow(ctx, x, y, r, color, a); return; }
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
     g.addColorStop(0, `rgba(${color},${a})`);
     g.addColorStop(1, `rgba(${color},0)`);

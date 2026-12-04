@@ -1,6 +1,6 @@
 import { ZOMBIES, BARRICADE_X, LANE_MIN, LANE_MAX, W } from './config.js';
 import { L } from './i18n.js';
-import { pixelState, pixelSprite, blit, snap, tinted } from './pixel.js';
+import { pixelState, pixelSprite, blit, snap, tinted, drawGlow } from './pixel.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 // ---------- vẽ khối: chi thuôn có viền, vệt sáng trăng và bóng đổ ----------
@@ -534,7 +534,8 @@ export class Zombie {
 
   // phần vẽ phủ: hào quang tiếng rú, lửa bám người, dấu tinh nhuệ, thanh máu
   drawOverlays(ctx) {
-    if (this.alive && this.buffT > 0) { // bị kích động bởi tiếng rú
+    if (this.alive && this.buffT > 0 && pixelState.lite) { const b = this.boxes(); drawGlow(ctx, b.hx, b.hy, b.hr * 2.6, '255,40,40', 0.35); }
+    else if (this.alive && this.buffT > 0) { // bị kích động bởi tiếng rú
       const b = this.boxes();
       const g = ctx.createRadialGradient(b.hx, b.hy, 0, b.hx, b.hy, b.hr * 2.6);
       g.addColorStop(0, 'rgba(255,40,40,0.35)');
@@ -547,6 +548,7 @@ export class Zombie {
       for (let i = 0; i < 3; i++) {
         const fx = this.x + Math.sin(this.phase * 5 + i * 2) * this.w * 0.3;
         const fy = this.foot - fh * (0.3 + i * 0.25) + this.jumpY;
+        if (pixelState.lite) { drawGlow(ctx, fx, fy, 14, '255,140,40', 0.8); continue; }
         const g = ctx.createRadialGradient(fx, fy, 0, fx, fy, 14);
         g.addColorStop(0, 'rgba(255,220,120,0.85)');
         g.addColorStop(0.5, 'rgba(255,110,30,0.5)');
@@ -595,7 +597,8 @@ export class Zombie {
     if (this.reviveT > 0) ctx.translate(snap(Math.sin(this.reviveT * 40) * 2), 0);
     if (this.jumpY) ctx.translate(0, snap(this.jumpY));
     if (this.T.stalker && this.alive && this.hitT <= 0 && this.burnT <= 0) ctx.globalAlpha *= Math.max(0.07, Math.min(1, (560 - this.x) / 220));
-    if (this.elite && this.alive) {
+    if (this.elite && this.alive && pixelState.lite) drawGlow(ctx, 0, -this.h * 0.5, this.h * 0.75, '200,20,20', 0.28);
+    else if (this.elite && this.alive) {
       const g = ctx.createRadialGradient(0, -this.h * 0.5, this.w * 0.2, 0, -this.h * 0.5, this.h * 0.75);
       g.addColorStop(0, 'rgba(200,20,20,0.28)'); g.addColorStop(1, 'rgba(200,20,20,0)');
       ctx.fillStyle = g; ctx.fillRect(-this.h * 0.75, -this.h * 1.25, this.h * 1.5, this.h * 1.5);

@@ -13,13 +13,16 @@ import { sfx, initAudio } from '../audio.js';
 import { weaponIconCanvas, characterPortraitCanvas, heroPortraitCanvas } from '../render.js';
 import { makePage, drawPage, navigate, focused, keyOf, ensureFocus, scrollToFocus, layout } from './page.js';
 import { C, DF, BF, font, plain, wrap, rr, panel, hints, badge, tri } from './draw.js';
-
+import { pixelState } from '../pixel.js';
 const W = 960, H = 540;
 
 export class HandheldUI extends UI {
   constructor(root, game) {
     super(root, game);
     this.handheld = true;
+    // máy cầm tay chỉ dùng đồ hoạ pixel (bản vector quá nặng cho chip ARM)
+    this.settings.pixel = true;
+    pixelState.on = true;
   }
 
   bindDom() { /* không có HTML: tay cầm do PadInput gửi tới nav/press/back */ }
@@ -150,7 +153,7 @@ export class HandheldUI extends UI {
     blocks.push({ t: 'btn', label: L('Chiến dịch mới', 'New campaign'), act: 'new', primary: !save });
     blocks.push({ t: 'btn', label: L('Hướng dẫn', 'How to play'), act: 'help' });
     blocks.push({ t: 'btn', label: L('Ngôn ngữ', 'Language'), right: getLang() === 'vi' ? 'Tiếng Việt' : 'English', act: 'lang', arg: getLang() === 'vi' ? 'en' : 'vi' });
-    blocks.push(this.toggleItem('sound'), this.toggleItem('music'), this.toggleItem('pixel'), this.toggleItem('shake'));
+    blocks.push(this.toggleItem('sound'), this.toggleItem('music'), this.toggleItem('shake'));
     blocks.push({ t: 'btn', label: L('Thoát game', 'Quit game'), act: 'exit' });
     this.setPage(makePage({ id: 'menu', x: 28, y: 196, w: 440, h: 336, blocks }));
   }
@@ -246,7 +249,7 @@ export class HandheldUI extends UI {
       blocks: [
         { t: 'h', text: L('Tạm dừng', 'Paused'), align: 'center' },
         { t: 'btn', label: L('Tiếp tục chiến đấu', 'Resume fighting'), act: 'resume', primary: true },
-        this.toggleItem('sound'), this.toggleItem('music'), this.toggleItem('shake'), this.toggleItem('pixel'), this.toggleItem('hq'),
+        this.toggleItem('sound'), this.toggleItem('music'), this.toggleItem('shake'),
         { t: 'btn', label: L('Về menu', 'Quit to menu'), sub: L('Đêm này sẽ chơi lại từ đầu', 'This night restarts'), act: 'quit' },
       ],
     }));
@@ -560,42 +563,42 @@ export class HandheldUI extends UI {
     if (!d) return;
     const owned = WEAPON_ORDER.filter((id) => d.weapons[id]);
     const cur = d.current, st = d.weapons[cur], w = WEAPONS[cur];
-    const bx = 12, by = H - 96;
-    ctx.fillStyle = 'rgba(8,8,14,0.7)';
-    rr(ctx, bx, by, 330, 84, 8); ctx.fill();
-    ctx.strokeStyle = 'rgba(232,190,120,0.25)'; ctx.lineWidth = 1; ctx.stroke();
+    // ô súng gọn ở góc dưới trái: biểu tượng · đạn · lựu đạn
+    const bx = 10, by = H - 58, bw = 214, bh = 48;
+    ctx.fillStyle = 'rgba(8,8,14,0.62)';
+    rr(ctx, bx, by, bw, bh, 7); ctx.fill();
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(weaponIconCanvas(cur), bx + 8, by + 10, 110, 44);
+    ctx.drawImage(weaponIconCanvas(cur), bx + 6, by + 6, 70, 28);
     ctx.imageSmoothingEnabled = true;
-    ctx.font = font(600, 17, DF); ctx.fillStyle = C.dim; ctx.textAlign = 'left';
-    ctx.fillText(w.name.toUpperCase(), bx + 10, by + 74);
-    ctx.font = font(700, 38, DF);
+    ctx.font = font(600, 14, DF); ctx.fillStyle = C.dim; ctx.textAlign = 'left';
+    ctx.fillText(w.name.toUpperCase(), bx + 8, by + 45);
+    ctx.font = font(700, 28, DF);
     ctx.fillStyle = st.mag === 0 ? C.red : C.text;
     const ammo = g.reloadT > 0 ? '···' : String(st.mag);
-    ctx.fillText(ammo, bx + 132, by + 50);
+    ctx.fillText(ammo, bx + 86, by + 34);
     const aw = ctx.measureText(ammo).width;
-    ctx.font = font(600, 22, DF); ctx.fillStyle = C.faint;
-    ctx.fillText(`/ ${w.infinite ? '∞' : st.reserve}`, bx + 138 + aw, by + 50);
+    ctx.font = font(600, 16, DF); ctx.fillStyle = C.faint;
+    ctx.fillText(`/ ${w.infinite ? '∞' : st.reserve}`, bx + 90 + aw, by + 34);
     // lựu đạn
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(weaponIconCanvas('grenade'), bx + 238, by + 14, 60, 24);
+    ctx.drawImage(weaponIconCanvas('grenade'), bx + 164, by + 8, 40, 16);
     ctx.imageSmoothingEnabled = true;
-    ctx.font = font(700, 26, DF); ctx.fillStyle = d.grenades > 0 ? C.text : C.faint; ctx.textAlign = 'center';
-    ctx.fillText(String(d.grenades), bx + 268, by + 66);
+    ctx.font = font(700, 20, DF); ctx.fillStyle = d.grenades > 0 ? C.text : C.faint; ctx.textAlign = 'center';
+    ctx.fillText(String(d.grenades), bx + 184, by + 42);
     ctx.textAlign = 'left';
     // các súng đang có: ô nhỏ phía trên, súng đang cầm sáng lên
     if (owned.length > 1) {
       let x = bx;
       for (const id of owned) {
         const on = id === cur, empty = d.weapons[id].mag === 0 && (WEAPONS[id].infinite || d.weapons[id].reserve === 0);
-        ctx.fillStyle = on ? 'rgba(168,50,42,0.85)' : 'rgba(8,8,14,0.6)';
-        rr(ctx, x, by - 34, 54, 28, 5); ctx.fill();
+        ctx.fillStyle = on ? 'rgba(168,50,42,0.85)' : 'rgba(8,8,14,0.55)';
+        rr(ctx, x, by - 24, 40, 20, 4); ctx.fill();
         ctx.globalAlpha = empty ? 0.35 : 1;
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(weaponIconCanvas(id), x + 4, by - 30, 46, 18);
+        ctx.drawImage(weaponIconCanvas(id), x + 3, by - 21, 34, 14);
         ctx.imageSmoothingEnabled = true;
         ctx.globalAlpha = 1;
-        x += 58;
+        x += 43;
       }
     }
     // gợi ý nút ở 2 đêm đầu

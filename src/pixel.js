@@ -106,6 +106,26 @@ export function tinted(s, color, tag) {
   return s[k];
 }
 
+// quầng sáng tròn dựng sẵn (thay radial gradient mỗi khung ở chế độ nhẹ): màu 'r,g,b', độ đậm a, bán kính r
+const glows = new Map();
+export function drawGlow(ctx, x, y, r, color, a, mid = 0.55) {
+  if (a <= 0 || r <= 0) return;
+  const key = color + '|' + mid;
+  let c = glows.get(key);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = c.height = 32;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, `rgba(${color},1)`); gr.addColorStop(0.6, `rgba(${color},${mid})`); gr.addColorStop(1, `rgba(${color},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+    glows.set(key, c);
+  }
+  const ga = ctx.globalAlpha;
+  ctx.globalAlpha = ga * Math.min(1, a);
+  ctx.drawImage(c, x - r, y - r, r * 2, r * 2);
+  ctx.globalAlpha = ga;
+}
+
 /** Vẽ sprite đã đệm tại gốc hiện tại của ctx, căn theo lưới pixel. */
 export function blit(ctx, s) {
   const sm = ctx.imageSmoothingEnabled;
