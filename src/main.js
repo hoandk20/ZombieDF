@@ -5,6 +5,7 @@ import { Game } from './game.js';
 import { UI } from './ui.js';
 import { initI18n } from './i18n.js';
 import { initStore, store } from './store.js';
+import { PadInput } from './gamepad.js';
 
 initI18n();
 initStore(); // hỏi Google Play xem đã mua bản đầy đủ chưa (bản web luôn mở khoá)
@@ -15,6 +16,7 @@ const uiRoot = document.getElementById('ui');
 
 const game = new Game(canvas);
 const ui = new UI(uiRoot, game);
+const pad = new PadInput(game, ui);
 
 // Giữ tỉ lệ 16:9, co giãn vừa màn hình, nét trên màn hình mật độ cao
 function resize() {
@@ -38,6 +40,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  pad.update(dt);
   game.update(dt);
   game.render();
   ui.updateHud();

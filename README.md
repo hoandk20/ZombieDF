@@ -171,6 +171,24 @@ Tiến trình tự lưu (localStorage) vào mỗi buổi sáng và đầu mỗi 
 
 **Hiệu ứng:** ánh sáng chớp súng và vụ nổ, mưa, sấm sét, sương mù, trăng máu, quay chậm khi hạ zombie cuối cùng, chuỗi hạ liên tiếp, nhạc nền u ám và nhịp tim khi hàng rào sắp vỡ.
 
+## Tay cầm và máy cầm tay
+
+Game nhận tay cầm qua Gamepad API (tay cầm USB/Bluetooth trên PC, điện thoại, máy cầm tay như Powkiddy X35H).
+
+| Nút | Ban đêm | Menu, cửa hàng |
+|---|---|---|
+| Cần analog / D-pad | di chuyển tâm ngắm (đẩy nhẹ: chậm, chính xác) | chọn nút |
+| A hoặc R1 | bắn (giữ để bắn liên tục) | bấm nút đang chọn |
+| B | | quay lại, đóng hộp thoại |
+| X | nạp đạn | |
+| Y hoặc R2 | súng tiếp theo | |
+| L2 | súng trước | |
+| L1 | ném lựu đạn | tab cửa hàng trước |
+| R1 | | tab cửa hàng sau |
+| Start | tạm dừng / tiếp tục | bỏ qua phim |
+
+Ngoài ban đêm, phím mũi tên, Enter và Backspace cũng chọn và bấm nút trên menu.
+
 ## Chạy trên web
 
 Cần Node.js 18+.
