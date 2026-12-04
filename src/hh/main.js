@@ -6,6 +6,10 @@ import { HandheldUI } from './ui.js';
 import { initI18n } from '../i18n.js';
 import { PadInput } from '../gamepad.js';
 import { pixelStats } from '../pixel.js';
+import { installTextCache } from './textcache.js';
+
+// chữ vẽ một lần rồi dán lại: giữ được chế độ vẽ song song của Powerboat (xem textcache.js)
+if (typeof CanvasRenderingContext2D !== 'undefined') installTextCache(CanvasRenderingContext2D);
 
 initI18n();
 

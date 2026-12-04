@@ -24,6 +24,7 @@ cd "$GAMEDIR"
 mkdir -p "$GAMEDIR/save"
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 export POWERBOAT_WEBPAGE=1                    # trang canvas 2D
+export POWERBOAT_C2D_FALLBACK=0             # luôn vẽ trên luồng riêng (chữ đã được đệm sẵn, xem src/hh/textcache.js)
 export POWERBOAT_DATA_DIR="$GAMEDIR/save"     # bản lưu (webstorage.json)
 export POWERBOAT_FONT_DIR="$GAMEDIR/fonts"
 export POWERBOAT_CACHE_DIR="$GAMEDIR/save/.cache"
