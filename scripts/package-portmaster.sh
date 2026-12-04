@@ -10,7 +10,7 @@ stage=$(mktemp -d)
 G="$stage/barricadenights"
 mkdir -p "$G"
 cp "$root/handheld/port/Barricade Nights.sh" "$stage/"
-cp "$root/handheld/port/port.json" "$root/handheld/port/README.md" "$root/handheld/port/screenshot.png" "$G/"
+cp "$root/handheld/port/port.json" "$root/handheld/port/README.md" "$root/handheld/port/screenshot.png" "$root/handheld/port/gameinfo.xml" "$G/"
 cp -r "$root/dist-handheld" "$G/www"
 cp "$BIN" "$G/powerboat.aarch64"
 cp -r "$PBSRC/fonts" "$G/fonts"

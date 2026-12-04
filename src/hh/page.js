@@ -43,7 +43,9 @@ export function layout(ctx, p) {
       const rw = b.t === 'step' ? 150 : b.right ? Math.max(ctx.measureText(b.right).width, b.tag ? 60 : 0) + 18 : 0;
       const tw = w - 28 - iconW - rw;
       b._ll = wrap(ctx, b.label, tw, BTN_LABEL(b));
-      b._sl = b.sub ? wrap(ctx, b.sub, tw, SUB) : [];
+      // more: chữ mô tả chỉ hiện khi nút đang được chọn (danh sách gọn, đỡ rối)
+      const sub = [b.sub, b.more && keyOf(b) === p.focusKey ? b.more : ''].filter(Boolean).join('\n');
+      b._sl = sub ? wrap(ctx, sub, tw, SUB) : [];
       b._iconW = iconW; b._rw = rw;
       b._h = Math.max(b.icon ? (b.iconH || 34) + 22 : 0, 18 + b._ll.length * 29 + b._sl.length * 23);
       b._h = Math.max(b._h, 52);
@@ -52,6 +54,7 @@ export function layout(ctx, p) {
   }
   p.contentH = y + PAD;
   p.laid = true;
+  p._lf = p.focusKey;
 }
 
 export function focusList(p) {
@@ -124,6 +127,7 @@ export function navigate(p, dir) {
 // ---------- vẽ ----------
 export function drawPage(ctx, p, time) {
   if (!p.laid) { layout(ctx, p); ensureFocus(p); if (p.startTop) p.scroll = 0; else scrollToFocus(p); }
+  if (p._lf !== p.focusKey && p.blocks.some((b) => b.more)) { layout(ctx, p); scrollToFocus(p); } // nút chọn đổi: mở mô tả của nút mới
   const viewH = p.h - (p.footer.length ? 64 : 0);
   const cur = focused(p);
   ctx.save();

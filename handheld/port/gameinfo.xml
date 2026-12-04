@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<gameList>
+  <game>
+    <path>./Barricade Nights.sh</path>
+    <name>Barricade Nights</name>
+    <desc>Pixel-art zombie barricade defense. Hold the wall night after night, scavenge by day, recruit survivors and build defenses.</desc>
+    <image>./barricadenights/screenshot.png</image>
+    <genre>Action, Strategy</genre>
+    <developer>hoandk20</developer>
+    <players>1</players>
+  </game>
+</gameList>

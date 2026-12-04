@@ -383,7 +383,10 @@ export class HandheldUI extends UI {
         blocks.push({
           t: 'btn', key: 'buy|' + it.id,
           icon: it.icon ? weaponIconCanvas(it.icon) : null, iconW: 80, iconH: 32,
-          label: plain(it.title), sub: plain(it.desc) + (it.stats ? '\n' + plain(it.stats) : ''),
+          // gọn: tên + một dòng chỉ số; mô tả dài chỉ hiện khi đang chọn món đó
+          label: plain(it.title),
+          sub: it.stats ? plain(it.stats) : it.owned ? plain(it.desc) : '',
+          more: it.stats || !it.owned ? plain(it.desc) : '',
           right: it.price ? `$${it.price}` : '', tag: it.tag ? plain(it.tag) : '',
           act: 'buy', arg: it.id, disabled: it.disabled || d.cash < it.price, owned: it.owned,
         });
