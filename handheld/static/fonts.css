@@ -1,0 +1,7 @@
+/* Phông chữ dạng TTF (Powerboat chỉ đọc TTF/OTF), có đủ dấu tiếng Việt */
+@font-face { font-family: 'Oswald'; src: url('fonts/Oswald-SemiBold.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Oswald'; src: url('fonts/Oswald-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Be Vietnam Pro'; src: url('fonts/BeVietnamPro-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Be Vietnam Pro'; src: url('fonts/BeVietnamPro-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Roboto Mono'; src: url('fonts/RobotoMono-Medium.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Roboto Mono'; src: url('fonts/RobotoMono-Bold.ttf') format('truetype'); font-weight: 700; }

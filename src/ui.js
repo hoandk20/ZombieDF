@@ -106,14 +106,23 @@ export class UI {
     pixelState.on = this.settings.pixel !== false;
     game.onState = (s, info) => this.onState(s, info);
     this.shopTab = 'weapons';
-    root.addEventListener('click', (e) => {
+    this.bindDom();
+    this.lastHud = '';
+    game.enterMenu();
+    this.showMenu();
+  }
+
+  // gắn sự kiện chuột / chạm cho giao diện HTML (bản máy cầm tay vẽ bằng canvas thì bỏ qua)
+  bindDom() {
+    const game = this.game;
+    this.root.addEventListener('click', (e) => {
       const el = e.target.closest('[data-act]');
       if (!el || el.disabled) return;
       initAudio();
       this.act(el.dataset.act, el.dataset.arg, el);
     });
     // nút HUD dùng pointerdown để phản hồi nhanh trên cảm ứng
-    root.addEventListener('pointerdown', (e) => {
+    this.root.addEventListener('pointerdown', (e) => {
       const el = e.target.closest('[data-hud]');
       if (!el) return;
       e.preventDefault();
@@ -128,9 +137,6 @@ export class UI {
       if (this.cut && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.advanceCut(); }
     });
     document.addEventListener('visibilitychange', () => { if (document.hidden) game.pause(); });
-    this.lastHud = '';
-    game.enterMenu();
-    this.showMenu();
   }
 
   onState(s, info) {
@@ -916,24 +922,9 @@ export class UI {
     return `Đêm ${info.night}: hạ <b>${info.kills}</b> zombie (${info.headshots} headshot), chuỗi dài nhất <b>${info.bestStreak}</b>, kiếm <b>$${info.earned}</b> + thưởng sống sót <b>$${info.bonus}</b>${info.campIncome ? ` + trại <b>$${info.campIncome}</b>` : ''}${info.eat ? `, cả nhóm ăn <b>${info.eat}</b> hộp` : ''}${info.hungry ? ' <span class="hurt-txt">· HẾT ĐỒ ĂN, CẢ NHÓM ĐANG ĐÓI</span>' : ''}${info.crates ? `, mở <b>${info.crates}</b> thùng tiếp tế` : ''}${info.extraGrenade ? ', Hùng nhặt thêm 1 lựu đạn' : ''}.${hurt ? ` <span class="hurt-txt">${hurt} bị thương.</span>` : ''}`;
   }
 
-  renderDay() {
+  // tin radio, cảnh báo, dự báo của ngày (HTML), dùng chung cho giao diện HTML và bản máy cầm tay
+  dayNotes(info) {
     const d = this.game.data;
-    const max = barricadeMax(d.barricadeLevel);
-    const used = this.alloc.repair + this.alloc.scav + this.alloc.search;
-    const info = this.dayInfo;
-    const campaign = !d.endless && d.night <= CAMPAIGN_NIGHTS;
-    // giữ vị trí cuộn của cả khung kế hoạch lẫn cửa hàng khi vẽ lại
-    const scroll = this.root.querySelector('.shop-list')?.scrollTop || 0;
-    const planScroll = this.root.querySelector('.panel.plan')?.scrollTop || 0;
-
-    const act = actFor(d.night);
-    const actStart = (act - 1) * ACT_LENGTH;
-    const dots = campaign ? `<div class="night-track">${Array.from({ length: ACT_LENGTH }, (_, i) => {
-      const n = actStart + i + 1;
-      const cls = n < d.night ? 'done' : n === d.night ? 'next' : '';
-      return `<span class="${cls}${isBossNight(n) ? ' boss' : ''}" title="${L('Đêm', 'Night')} ${n}"></span>`;
-    }).join('')}<em>${['', '🚁', '🚢', '🏔', '📡', '🚚', '🏥', '🏭', '✈', '🌲', '🗼'][act]}</em></div>` : '';
-
     const radioLines = storyFor(DAWN_LOG[d.night - 1], d.met || []);
     const radio = radioLines.length && !d.endless ? radioLines[radioLines.length - 1] : null;
     const newFoe = { 62: 'hazmat', 72: 'brood', 82: 'frost', 92: 'signal', 2: 'runner', 3: 'crawler', 4: 'brute', 6: 'spitter', 11: 'riot', 12: 'bloater', 22: 'dog', 24: 'screamer', 27: 'reviver', 32: 'shielder', 42: 'leaper', 44: 'burner', 52: 'splitter', 54: 'stalker' }[d.night];
@@ -955,6 +946,28 @@ export class UI {
       ? `<div class="warn">🩹 ${hurtSquad.map((id) => SURVIVORS.find((x) => x.id === id).name).join(', ')} ${L('đang bị thương. Mở tab Đồng đội để đưa người khác lên thay.', 'injured. Open the Crew tab to swap someone else in.')}</div>` : '';
     const warn = (isBossNight(d.night) ? L(`<div class="warn">⚠ Đêm nay có trăng máu: ${ZOMBIES[bossTypeFor(d.night)].name} sẽ xuất hiện.</div>`, `<div class="warn">⚠ Blood moon tonight: ${ZOMBIES[bossTypeFor(d.night)].name} will appear.</div>`) : '')
       + (newFoe && !d.endless ? L(`<div class="warn soft">Loại mới đêm nay: ${ZOMBIES[newFoe].name}.</div>`, `<div class="warn soft">New enemy tonight: ${ZOMBIES[newFoe].name}.</div>`) : '');
+    return { radio, forecast, resetWarn, threatWarn, warn, foodWarn, squadWarn, hurtSquad };
+  }
+
+  renderDay() {
+    const d = this.game.data;
+    const max = barricadeMax(d.barricadeLevel);
+    const used = this.alloc.repair + this.alloc.scav + this.alloc.search;
+    const info = this.dayInfo;
+    const campaign = !d.endless && d.night <= CAMPAIGN_NIGHTS;
+    // giữ vị trí cuộn của cả khung kế hoạch lẫn cửa hàng khi vẽ lại
+    const scroll = this.root.querySelector('.shop-list')?.scrollTop || 0;
+    const planScroll = this.root.querySelector('.panel.plan')?.scrollTop || 0;
+
+    const act = actFor(d.night);
+    const actStart = (act - 1) * ACT_LENGTH;
+    const dots = campaign ? `<div class="night-track">${Array.from({ length: ACT_LENGTH }, (_, i) => {
+      const n = actStart + i + 1;
+      const cls = n < d.night ? 'done' : n === d.night ? 'next' : '';
+      return `<span class="${cls}${isBossNight(n) ? ' boss' : ''}" title="${L('Đêm', 'Night')} ${n}"></span>`;
+    }).join('')}<em>${['', '🚁', '🚢', '🏔', '📡', '🚚', '🏥', '🏭', '✈', '🌲', '🗼'][act]}</em></div>` : '';
+
+    const { radio, forecast, resetWarn, threatWarn, warn, foodWarn, squadWarn, hurtSquad } = this.dayNotes(info);
 
     const row = (k, label, hint) => `
       <div class="hour-row">

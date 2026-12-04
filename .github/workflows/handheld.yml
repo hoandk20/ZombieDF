@@ -1,0 +1,88 @@
+name: Handheld build (PortMaster, aarch64)
+
+# Bản cho máy cầm tay Linux (ROCKNIX, ArkOS, muOS, Knulli…): game vẽ bằng canvas + runtime Powerboat aarch64.
+# Kết quả: artifact barricade-nights-portmaster chứa barricadenights.zip (cài bằng PortMaster hoặc giải nén vào roms/ports).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/serene-dirac-6x0mk1]
+    paths:
+      - 'src/**'
+      - 'handheld/**'
+      - 'scripts/build-handheld.mjs'
+      - 'scripts/package-portmaster.sh'
+      - '.github/workflows/handheld.yml'
+
+jobs:
+  powerboat:
+    name: Powerboat runtime (aarch64)
+    runs-on: ubuntu-24.04-arm
+    # Debian 12 (glibc 2.36): chạy được trên các hệ máy cầm tay có glibc mới hơn
+    container: debian:bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config python3 libsdl2-dev libvpx-dev libopus-dev
+      - name: Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Fetch Powerboat and apply patch
+        run: |
+          git clone https://github.com/Knifethrower/powerboat pbsrc
+          cd pbsrc
+          git checkout "$(cat ../handheld/powerboat/COMMIT)"
+          git apply ../handheld/powerboat/powerboat-canvas2d.patch
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            pbsrc/powerboat/target
+          key: powerboat-aarch64-${{ hashFiles('handheld/powerboat/*') }}
+          restore-keys: powerboat-aarch64-
+      - name: Build
+        run: |
+          cd pbsrc/powerboat
+          cargo build --release --locked
+          strip target/release/powerboat
+          cp target/release/powerboat ../../powerboat.aarch64
+          ls -la ../../powerboat.aarch64
+          ldd ../../powerboat.aarch64 || true
+          objdump -T ../../powerboat.aarch64 | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: powerboat-aarch64
+          path: |
+            powerboat.aarch64
+            pbsrc/fonts
+            pbsrc/licenses
+            pbsrc/LICENSE
+
+  package:
+    name: PortMaster package
+    needs: powerboat
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:handheld
+      - uses: actions/download-artifact@v4
+        with:
+          name: powerboat-aarch64
+          path: pb
+      - name: Package
+        run: |
+          ls -la pb
+          scripts/package-portmaster.sh pb/powerboat.aarch64 pb/pbsrc dist-portmaster
+      - uses: actions/upload-artifact@v4
+        with:
+          name: barricade-nights-portmaster
+          path: dist-portmaster/barricadenights.zip
+          compression-level: 0

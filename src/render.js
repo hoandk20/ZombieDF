@@ -654,8 +654,10 @@ const GUN_SHAPES = {
   railgun: [[0, 12, 26, 10], [24, 9, 64, 14], [86, 13, 18, 6], [32, 23, 8, 12], [40, 3, 34, 5], [100, 11, 4, 10]],
   tesla: [[0, 11, 28, 12], [26, 8, 40, 18], [64, 13, 22, 8], [84, 9, 8, 16], [32, 26, 8, 10], [42, 3, 4, 6], [52, 3, 4, 6]],
 };
-export function weaponIcon(id) {
-  if (iconCache[id]) return iconCache[id];
+const iconCanvas = {};
+// biểu tượng súng dạng canvas (bản máy cầm tay vẽ thẳng lên canvas, không cần ảnh data URL)
+export function weaponIconCanvas(id) {
+  if (iconCanvas[id]) return iconCanvas[id];
   const c = document.createElement('canvas');
   c.width = 100; c.height = 40;
   const g = c.getContext('2d');
@@ -670,7 +672,11 @@ export function weaponIcon(id) {
   } else {
     for (const [x, y, w, h] of GUN_SHAPES[id] || []) g.fillRect(x, y, w, h);
   }
-  iconCache[id] = c.toDataURL();
+  iconCanvas[id] = c;
+  return c;
+}
+export function weaponIcon(id) {
+  if (!iconCache[id]) iconCache[id] = weaponIconCanvas(id).toDataURL();
   return iconCache[id];
 }
 
@@ -1198,8 +1204,9 @@ export function drawHero(ctx, x, foot, ang, weaponId, len, recoil = 0, t = 0) {
 
 // Ảnh chân dung (đầu + vai) cho thẻ nhân vật
 const portraitCache2 = {};
-export function characterPortrait(id, weaponId = 'pistol') {
-  if (portraitCache2[id]) return portraitCache2[id];
+const portraitCanvas = {};
+export function characterPortraitCanvas(id, weaponId = 'pistol') {
+  if (portraitCanvas[id]) return portraitCanvas[id];
   const c = document.createElement('canvas');
   c.width = 192; c.height = 192;
   const g = c.getContext('2d');
@@ -1210,18 +1217,27 @@ export function characterPortrait(id, weaponId = 'pistol') {
   g.fillRect(0, 0, 192, 192);
   g.scale(4.6, 4.6);
   drawCharacter(g, 19, 118, 0.7, weaponId, 30, 0, 0, CHARACTERS[id]);
-  portraitCache2[id] = c.toDataURL();
+  portraitCanvas[id] = c;
+  return c;
+}
+export function characterPortrait(id, weaponId = 'pistol') {
+  if (!portraitCache2[id]) portraitCache2[id] = characterPortraitCanvas(id, weaponId).toDataURL();
   return portraitCache2[id];
 }
 
 let heroPortraitURL = null;
-export function heroPortrait() {
-  if (heroPortraitURL) return heroPortraitURL;
+let heroCanvas = null;
+export function heroPortraitCanvas() {
+  if (heroCanvas) return heroCanvas;
   const c = document.createElement('canvas');
   c.width = 200; c.height = 260;
   const g = c.getContext('2d');
   g.scale(2, 2);
   drawHero(g, 42, 124, 0.35, 'rifle', 44, 0, 0);
-  heroPortraitURL = c.toDataURL();
+  heroCanvas = c;
+  return c;
+}
+export function heroPortrait() {
+  if (!heroPortraitURL) heroPortraitURL = heroPortraitCanvas().toDataURL();
   return heroPortraitURL;
 }

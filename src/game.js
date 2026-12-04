@@ -2171,6 +2171,7 @@ export class Game {
   }
 
   drawGrain(ctx, a) { // hạt nhiễu phim
+    if (this.noGrain) return; // bản máy cầm tay: tốn CPU mà màn hình nhỏ gần như không thấy
     ctx.globalAlpha = a;
     const ox = Math.floor(Math.random() * 128), oy = Math.floor(Math.random() * 128);
     for (let x = -ox; x < W; x += 256) for (let y = -oy; y < H; y += 256) ctx.drawImage(this.grain, x, y);
@@ -2263,6 +2264,9 @@ export class Game {
     const d = this.data;
     const max = barricadeMax(d.barricadeLevel);
     const ratio = clamp(d.hp / max, 0, 1);
+    // bản máy cầm tay: phóng to khung thông tin góc trên cho màn hình nhỏ
+    ctx.save();
+    if (this.hudScale) ctx.scale(this.hudScale, this.hudScale);
     ctx.fillStyle = 'rgba(8,8,14,0.62)';
     roundRect(ctx, 12, 12, 284, 80, 6);
     ctx.fill();
@@ -2308,6 +2312,7 @@ export class Game {
       ctx.font = `600 13px ${DISPLAY_FONT}`; ctx.textAlign = 'left'; ctx.fillStyle = '#ff7a5a';
       ctx.fillText(st.mag + st.reserve === 0 ? L("HẾT SẠCH ĐẠN", "OUT OF AMMO") : L("SẮP HẾT ĐẠN", "LOW AMMO"), 300, 34);
     }
+    ctx.restore();
 
     // combo
     if (this.comboShow) {

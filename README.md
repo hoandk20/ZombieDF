@@ -189,6 +189,21 @@ Game nhận tay cầm qua Gamepad API (tay cầm USB/Bluetooth trên PC, điện
 
 Ngoài ban đêm, phím mũi tên, Enter và Backspace cũng chọn và bấm nút trên menu.
 
+## Máy cầm tay Linux (Powkiddy X35H, ROCKNIX, PortMaster)
+
+Bản riêng cho máy cầm tay: toàn bộ menu, cửa hàng, hộp thoại và phim được **vẽ lại bằng canvas** với chữ to
+(`src/hh/`), vẽ thẳng ở 640×360 cho màn hình 640×480, điều khiển hoàn toàn bằng tay cầm. Game chạy bằng
+[Powerboat](https://github.com/Knifethrower/powerboat), runtime HTML5 cho PortMaster (V8 + Canvas 2D, không cần trình duyệt),
+kèm một bản vá nhỏ thêm `createRadialGradient` và `ellipse` (`handheld/powerboat/`).
+
+- Build: tab **Actions → Handheld build (PortMaster, aarch64) → Run workflow** (tự chạy khi push).
+  Tải artifact `barricade-nights-portmaster`, bên trong là `barricadenights.zip`.
+- Cài: chép `barricadenights.zip` vào `roms/ports/PortMaster/autoinstall/` rồi mở PortMaster,
+  hoặc giải nén vào `roms/ports/` (được `Barricade Nights.sh` và thư mục `barricadenights/`). Mở từ mục **Ports**.
+- Bản lưu nằm ở `roms/ports/barricadenights/save/`. Lỗi khi chạy ghi vào `roms/ports/barricadenights/log.txt`.
+- Thử trên máy tính: `npm run build:handheld` rồi mở `dist-handheld/index.html` qua một web server
+  (phím mũi tên, Enter, X quay lại, Q/E đổi tab, S bắt đầu đêm).
+
 ## Chạy trên web
 
 Cần Node.js 18+.

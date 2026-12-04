@@ -1,0 +1,137 @@
+diff --git a/powerboat/js/30_canvas2d.js b/powerboat/js/30_canvas2d.js
+index 0589a90..d1cd7d7 100644
+--- a/powerboat/js/30_canvas2d.js
++++ b/powerboat/js/30_canvas2d.js
+@@ -148,7 +148,28 @@
+     rect(x, y, w, h) { ops.op_c2d_rect(this._id, +x, +y, +w, +h); }
+     arc(x, y, r, a0, a1, ccw) { ops.op_c2d_arc(this._id, +x, +y, +r, +a0, +a1, !!ccw); }
+     arcTo() { throw new Error("powerboat: arcTo not implemented"); }
+-    ellipse() { throw new Error("powerboat: ellipse not implemented"); }
++    // ellipse as cubic segments through lineTo/bezierCurveTo (lineTo starts or joins the subpath like canvas does)
++    ellipse(x, y, rx, ry, rot, a0, a1, ccw) {
++      x = +x; y = +y; rx = +rx; ry = +ry; rot = +rot || 0; a0 = +a0; a1 = +a1;
++      if (!(rx >= 0 && ry >= 0)) throw new RangeError("ellipse: negative radius");
++      if (rx === ry && rot === 0) return this.arc(x, y, rx, a0, a1, ccw);
++      const TAU = 2 * Math.PI;
++      let sweep = a1 - a0;
++      if (!ccw) { if (sweep >= TAU) sweep = TAU; else if (sweep < 0) sweep = ((sweep % TAU) + TAU) % TAU; }
++      else { if (sweep <= -TAU) sweep = -TAU; else if (sweep > 0) sweep = (sweep % TAU) - TAU; }
++      const cr = Math.cos(rot), sr = Math.sin(rot);
++      const px = (u, v) => x + u * rx * cr - v * ry * sr, py = (u, v) => y + u * rx * sr + v * ry * cr;
++      const c0 = Math.cos(a0), s0 = Math.sin(a0);
++      this.lineTo(px(c0, s0), py(c0, s0));
++      const segs = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 2) - 1e-9));
++      const step = sweep / segs, k = (4 / 3) * Math.tan(step / 4);
++      for (let i = 0; i < segs; i++) {
++        const b0 = a0 + step * i, b1 = b0 + step;
++        const cb0 = Math.cos(b0), sb0 = Math.sin(b0), cb1 = Math.cos(b1), sb1 = Math.sin(b1);
++        this.bezierCurveTo(px(cb0 - k * sb0, sb0 + k * cb0), py(cb0 - k * sb0, sb0 + k * cb0),
++          px(cb1 + k * sb1, sb1 - k * cb1), py(cb1 + k * sb1, sb1 - k * cb1), px(cb1, sb1), py(cb1, sb1));
++      }
++    }
+     fill(rule) { if (rule && typeof rule !== "string") throw new Error("powerboat: Path2D not implemented"); ops.op_c2d_fill(this._id); }
+     stroke(p) { if (p) throw new Error("powerboat: Path2D not implemented"); ops.op_c2d_stroke(this._id); }
+     clip() { ops.op_c2d_clip(this._id); }
+@@ -180,7 +201,7 @@
+       ops.op_c2d_put_image_data(this._id, new Uint8Array(img.data.buffer, img.data.byteOffset, img.data.byteLength), img.width, img.height, dx | 0, dy | 0, dirtyX | 0, dirtyY | 0, dirtyW | 0, dirtyH | 0);
+     }
+     createLinearGradient(x0, y0, x1, y1) { return new CanvasGradient(ops.op_c2d_create_linear_gradient(+x0, +y0, +x1, +y1)); }
+-    createRadialGradient() { throw new Error("powerboat: createRadialGradient not implemented"); }
++    createRadialGradient(x0, y0, r0, x1, y1, r1) { return new CanvasGradient(ops.op_c2d_create_radial_gradient(+x0, +y0, +r0, +x1, +y1, +r1)); }
+     createPattern(src, repeat) { return new CanvasPattern(src, repeat); }
+ 
+     fillText(text, x, y, maxWidth) { ops.op_c2d_fill_text(this._id, String(text), +x, +y, maxWidth > 0 ? +maxWidth : 0); }
+diff --git a/powerboat/src/canvas.rs b/powerboat/src/canvas.rs
+index ecf6d5e..fb9ae8b 100644
+--- a/powerboat/src/canvas.rs
++++ b/powerboat/src/canvas.rs
+@@ -8,7 +8,7 @@ use std::f32::consts::PI;
+ 
+ use deno_core::{op2, OpState};
+ use tiny_skia::{
+-    BlendMode, Color, FillRule, FilterQuality, GradientStop, LineCap, LineJoin, LinearGradient, Mask, Paint, Path, PathBuilder, Pattern,
++    BlendMode, Color, FillRule, FilterQuality, GradientStop, LineCap, LineJoin, LinearGradient, Mask, RadialGradient, Paint, Path, PathBuilder, Pattern,
+     Pixmap, PixmapPaint, Point, Rect, Shader, SpreadMode, Stroke, Transform,
+ };
+ 
+@@ -74,6 +74,8 @@ use crate::ops::App;
+ pub enum Style {
+     Color(Color),
+     Linear { x0: f32, y0: f32, x1: f32, y1: f32, stops: Vec<(f32, Color)> },
++    /// createRadialGradient: inner circle (x0, y0, r0), outer circle (x1, y1, r1).
++    Radial { x0: f32, y0: f32, r0: f32, x1: f32, y1: f32, r1: f32, stops: Vec<(f32, Color)> },
+     /// A pattern from a canvas or image (premultiplied pixmap copy), repeat both ways.
+     Pattern { pixmap: std::sync::Arc<Pixmap>, repeat: bool },
+ }
+@@ -169,6 +171,21 @@ impl Canvas2D {
+                 LinearGradient::new(Point::from_xy(*x0, *y0), Point::from_xy(*x1, *y1), stops, SpreadMode::Pad, Transform::identity())
+                     .unwrap_or(Shader::SolidColor(Color::TRANSPARENT))
+             }
++            Style::Radial { x0, y0, r0, x1, y1, r1, stops } => {
++                // tiny-skia's two-point conical gradient starts at radius 0: an inner radius r0 is
++                // folded into the stop offsets (exact for concentric circles, which is the common case).
++                let r1 = r1.max(0.001);
++                let k = (r0 / r1).clamp(0.0, 1.0);
++                let mut out: Vec<GradientStop> = Vec::with_capacity(stops.len() + 1);
++                for (i, (o, c)) in stops.iter().enumerate() {
++                    let mut c = *c;
++                    c.set_alpha(c.alpha() * st.alpha);
++                    if i == 0 && k > 0.0 { out.push(GradientStop::new(0.0, c)); }
++                    out.push(GradientStop::new(k + o * (1.0 - k), c));
++                }
++                RadialGradient::new(Point::from_xy(*x0, *y0), Point::from_xy(*x1, *y1), r1, out, SpreadMode::Pad, Transform::identity())
++                    .unwrap_or(Shader::SolidColor(Color::TRANSPARENT))
++            }
+             Style::Pattern { pixmap, repeat } => {
+                 // Pattern borrows the pixmap: hand out a leaked clone-free reference by keeping
+                 // the Arc alive for the paint's lifetime (the Arc lives in the state).
+@@ -199,7 +216,7 @@ impl Canvas2D {
+     fn fill_path_with(&mut self, path: &Path, style: Style) {
+         stat(
+             || {
+-                let kind = match &style { Style::Color(_) => "color", Style::Linear { .. } => "gradient", Style::Pattern { .. } => "pattern" };
++                let kind = match &style { Style::Color(_) => "color", Style::Linear { .. } | Style::Radial { .. } => "gradient", Style::Pattern { .. } => "pattern" };
+                 format!("fill {kind} {:?}", self.state.blend)
+             },
+             path.bounds().width() * path.bounds().height() * self.state.transform.sx * self.state.transform.sy,
+@@ -2530,7 +2547,7 @@ impl Canvas2D {
+         let Some(rect) = Rect::from_xywh(x.min(x + w), y.min(y + h), w.abs(), h.abs()) else { return };
+         stat(
+             || {
+-                let kind = match &c.state.fill { Style::Color(_) => "color", Style::Linear { .. } => "gradient", Style::Pattern { .. } => "pattern" };
++                let kind = match &c.state.fill { Style::Color(_) => "color", Style::Linear { .. } | Style::Radial { .. } => "gradient", Style::Pattern { .. } => "pattern" };
+                 format!("fillRect {kind} {:?}{} dst {}x{}", c.state.blend, if c.state.transform.is_translate() { "" } else { " ctm" }, c.pixmap.width(), c.pixmap.height())
+             },
+             w * h * c.state.transform.sx * c.state.transform.sy,
+@@ -2958,10 +2975,18 @@ pub fn op_c2d_create_linear_gradient(state: &mut OpState, x0: f32, y0: f32, x1:
+     id
+ }
+ #[op2(fast)]
++pub fn op_c2d_create_radial_gradient(state: &mut OpState, x0: f32, y0: f32, r0: f32, x1: f32, y1: f32, r1: f32) -> u32 {
++    let _t = OpTimer::start();
++    let cs = &mut state.borrow_mut::<App>().canvases;
++    let id = cs.alloc_id();
++    cs.gradients.insert(id, Style::Radial { x0, y0, r0, x1, y1, r1, stops: Vec::new() });
++    id
++}
++#[op2(fast)]
+ pub fn op_c2d_gradient_add_stop(state: &mut OpState, gradient: u32, offset: f32, #[string] color: &str) -> bool {
+     let _t = OpTimer::start();
+     let Some(col) = parse_color(color) else { return false };
+-    if let Some(Style::Linear { stops, .. }) = state.borrow_mut::<App>().canvases.gradients.get_mut(&gradient) {
++    if let Some(Style::Linear { stops, .. } | Style::Radial { stops, .. }) = state.borrow_mut::<App>().canvases.gradients.get_mut(&gradient) {
+         stops.push((offset.clamp(0.0, 1.0), col));
+         stops.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+     }
+diff --git a/powerboat/src/main.rs b/powerboat/src/main.rs
+index dc03ede..7a63a0a 100644
+--- a/powerboat/src/main.rs
++++ b/powerboat/src/main.rs
+@@ -262,6 +262,7 @@ extension!(
+         canvas::op_c2d_set_text,
+         canvas::op_c2d_set_smoothing,
+         canvas::op_c2d_create_linear_gradient,
++        canvas::op_c2d_create_radial_gradient,
+         canvas::op_c2d_gradient_add_stop,
+         canvas::op_c2d_gradient_free,
+         canvas::op_c2d_fill_rect,

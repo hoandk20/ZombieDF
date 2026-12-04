@@ -26,6 +26,16 @@ export class PadInput {
     const g = this.game;
     if (g.state === 'night') return; // ban đêm bàn phím do game.js xử lý
     const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];
+    if (this.ui.handheld) { // bản máy cầm tay: giao diện vẽ bằng canvas
+      const ui = this.ui;
+      if (dir) { e.preventDefault(); ui.nav(dir); }
+      else if (e.key === 'Enter' || e.key === ' ' || e.key === 'z') ui.press();
+      else if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'x') { if (g.state === 'paused' && e.key === 'Escape') return; ui.back(); }
+      else if (e.key === 'q' || e.key === 'PageUp') ui.tab(-1);
+      else if (e.key === 'e' || e.key === 'PageDown') ui.tab(1);
+      else if (e.key === 's') ui.start();
+      return;
+    }
     if (dir) { e.preventDefault(); this.active = true; this.move(dir); return; }
     if (e.key === 'Enter' && !this.ui.cut) { const f = this.focused(); if (f) { e.preventDefault(); f.click(); } }
     else if (e.key === 'Backspace' || e.key === 'Escape') this.back();
@@ -76,7 +86,7 @@ export class PadInput {
 
   // giao diện vẽ lại (mua đồ, cộng giờ…) làm mất khung chọn: chọn lại đúng nút cũ
   restoreFocus() {
-    if (!this.active || this.focused()) return;
+    if (this.ui.handheld || !this.active || this.focused()) return;
     const list = this.candidates();
     if (!list.length) return;
     const same = list.find((el) => `${el.dataset.act || 'link'}|${el.dataset.arg || ''}` === this.key);
@@ -92,6 +102,7 @@ export class PadInput {
       return;
     }
     if (this.game.state === 'paused' && hit(BTN.START)) { this.game.resume(); return; }
+    if (ui.handheld) { this.menuHandheld(dt, now, hit, ax); return; }
     let dir = '';
     const sx = ax(0), sy = ax(1);
     if (now[BTN.UP] || sy < -0.5) dir = 'up';
@@ -112,6 +123,31 @@ export class PadInput {
       const t = tabs[(Math.max(0, i) + (hit(BTN.R1) ? 1 : -1) + tabs.length) % tabs.length];
       if (t) t.click();
     }
+  }
+
+  // bản máy cầm tay: giao diện canvas tự lo việc chọn nút
+  menuHandheld(dt, now, hit, ax) {
+    const ui = this.ui;
+    const dir = this.heldDir(now, ax);
+    if (dir) {
+      this.repeat -= dt;
+      if (dir !== this.lastDir || this.repeat <= 0) { ui.nav(dir); this.repeat = dir === this.lastDir ? 0.11 : 0.32; }
+    }
+    this.lastDir = dir;
+    if (hit(BTN.A)) ui.press();
+    if (hit(BTN.B)) ui.back();
+    if (hit(BTN.L1)) ui.tab(-1);
+    if (hit(BTN.R1)) ui.tab(1);
+    if (hit(BTN.START)) ui.start();
+  }
+
+  heldDir(now, ax) {
+    const sx = ax(0), sy = ax(1);
+    if (now[BTN.UP] || sy < -0.5) return 'up';
+    if (now[BTN.DOWN] || sy > 0.5) return 'down';
+    if (now[BTN.LEFT] || sx < -0.5) return 'left';
+    if (now[BTN.RIGHT] || sx > 0.5) return 'right';
+    return '';
   }
 
   // ---------- chọn nút trên giao diện HTML ----------

@@ -1,0 +1,23 @@
+{
+  "version": 3,
+  "name": "barricadenights.zip",
+  "items": ["Barricade Nights.sh", "barricadenights"],
+  "items_opt": [],
+  "attr": {
+    "title": "Barricade Nights",
+    "porter": ["hoandk20"],
+    "desc": "Pixel-art zombie barricade defense. Hold the wall for 100 nights, scavenge by day, recruit survivors.",
+    "desc_md": null,
+    "inst": "Ready to run. Saves go to ports/barricadenights/save.",
+    "inst_md": null,
+    "genres": ["action", "strategy"],
+    "image": {},
+    "rtr": true,
+    "exp": true,
+    "runtime": [],
+    "reqs": [],
+    "arch": ["aarch64"],
+    "store": [],
+    "availability": "free"
+  }
+}

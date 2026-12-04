@@ -13,3 +13,5 @@ android/capacitor-cordova-android-plugins/
 # khoá ký Android, không bao giờ commit
 *.jks
 *.keystore
+dist-handheld/
+dist-portmaster/
