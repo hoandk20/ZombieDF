@@ -1,6 +1,6 @@
 import { ZOMBIES, BARRICADE_X, LANE_MIN, LANE_MAX, W } from './config.js';
 import { L } from './i18n.js';
-import { pixelState, pixelSprite, blit, snap } from './pixel.js';
+import { pixelState, pixelSprite, blit, snap, tinted } from './pixel.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 // ---------- vẽ khối: chi thuôn có viền, vệt sáng trăng và bóng đổ ----------
@@ -103,7 +103,27 @@ const PANTS = ['#2a3450', '#3a3a3e', '#5a4a32', '#22222a', '#4a5a6a', '#6a5a40',
 const HAIRS = ['#16100e', '#3a2418', '#5a4a3a', '#2a2a2a', '#7a7064', '#8a5a2a'];
 // loại zombie "người thường": quần áo và tóc đổi theo từng con; loại đặc biệt giữ trang phục nhận diện
 const CIVIL = new Set(['walker', 'runner', 'reviver', 'leaper', 'stalker', 'splitter', 'screamer', 'spawnling']);
+// chế độ nhẹ: mỗi loại chỉ có vài bộ trang phục dùng chung, để không phải dựng sprite mới cho từng con
+const LOOK_POOL = new Map();
 function makeLook(T, type, female) {
+  if (pixelState.lite) {
+    const k = type + (female ? 'F' : ''), pool = LOOK_POOL.get(k) || [];
+    LOOK_POOL.set(k, pool);
+    if (pool.length >= 6) return pick(pool);
+    const look = makeLookNew(T, type, female);
+    if (CIVIL.has(type)) { // các bộ trong nhóm khác màu hẳn nhau
+      const n = pool.length;
+      look.shirt = SHIRTS[(n * 5 + 1) % SHIRTS.length];
+      look.pants = PANTS[(n * 3) % PANTS.length];
+      look.hair = HAIRS[(n * 2 + (female ? 1 : 0)) % HAIRS.length];
+      look.key = [look.skin, look.shirt, look.pants, look.hair, look.style, look.build, look.sleeves, look.acc, look.style === 'cap' ? look.cap : ''].join('');
+    }
+    pool.push(look);
+    return look;
+  }
+  return makeLookNew(T, type, female);
+}
+function makeLookNew(T, type, female) {
   const civil = CIVIL.has(type);
   const skin = mixHex(pick(SKINS), T.skin, civil ? 0.38 : 0.55); // vẫn giữ chút sắc riêng của từng loại
   const look = {
@@ -561,7 +581,7 @@ export class Zombie {
   }
   pixelKey(frame) {
     return [this.type, Math.round(this.h), this.female ? 'F' + this.dress + this.hairCol : '', this.look ? this.look.key : '', this.skull ? 'S' : '', this.armsLost, this.legsLost,
-      this.legless ? 'L' : '', this.headless ? 'H' : '', this.hitT > 0 ? 'f' : '', this.freezeT > 0 && this.alive ? 'z' : '', this.armorPhase ? 'A' : '', frame[0] + frame[1]].join('|');
+      this.legless ? 'L' : '', this.headless ? 'H' : '', this.hitT > 0 && !pixelState.lite ? 'f' : '', this.freezeT > 0 && this.alive && !pixelState.lite ? 'z' : '', this.armorPhase ? 'A' : '', frame[0] + frame[1]].join('|');
   }
   drawPixel(ctx) {
     ctx.save();
@@ -582,7 +602,12 @@ export class Zombie {
     }
     const frame = this.pixelFrame();
     const S = Math.max(this.h, this.w * 1.3);
-    const spr = pixelSprite(this.pixelKey(frame), [-S * 0.95, -S * 1.35, S * 1.15, S * 0.3], (g) => this.bakeFrame(g, frame), { colors: this.T.boss ? 16 : 12 });
+    const lite = pixelState.lite;
+    let spr = pixelSprite(this.pixelKey(frame), [-S * 0.95, -S * 1.35, S * 1.15, S * 0.3], (g) => this.bakeFrame(g, frame), { colors: this.T.boss ? 16 : 12, optional: lite && !!this.lastSpr });
+    if (!spr) spr = this.lastSpr; // chế độ nhẹ: khung này hết lượt dựng sprite, dùng tạm khung trước
+    this.lastSpr = spr;
+    if (lite && this.hitT > 0) spr = tinted(spr, 'rgba(242,242,230,0.75)', 'f');
+    else if (lite && this.freezeT > 0 && this.alive) spr = tinted(spr, 'rgba(170,220,255,0.45)', 'z');
     blit(ctx, spr);
     ctx.restore();
     this.drawOverlays(ctx);

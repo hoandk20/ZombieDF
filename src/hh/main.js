@@ -5,6 +5,7 @@ import { Game } from '../game.js';
 import { HandheldUI } from './ui.js';
 import { initI18n } from '../i18n.js';
 import { PadInput } from '../gamepad.js';
+import { pixelStats } from '../pixel.js';
 
 initI18n();
 
@@ -21,6 +22,7 @@ canvas.height = Math.round(H * S);
 const game = new Game(canvas);
 game.hudScale = 1.4; // khung thông tin ban đêm to hơn cho màn hình nhỏ
 game.noGrain = true;
+game.setLite(); // máy cầm tay yếu: bỏ bớt gradient toàn màn hình, dựng ít sprite mỗi khung
 const ui = new HandheldUI(null, game);
 const pad = new PadInput(game, ui);
 
@@ -40,4 +42,5 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 window.__game = game;
+window.__px = pixelStats;
 window.__ui = ui;

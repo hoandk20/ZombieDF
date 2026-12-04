@@ -3,9 +3,12 @@
 // Cả cảnh được vẽ trên lưới 480×270 (1 pixel = 2×2 điểm logic) rồi phóng to không làm mịn.
 
 export const PX = 2; // 1 pixel = 2 điểm logic của game
-export const pixelState = { on: true };
+export const pixelState = { on: true, lite: false, kIters: 4 };
+// giới hạn số sprite dựng mới trong một khung hình (chế độ nhẹ cho máy yếu); game đặt lại used = 0 mỗi khung
+export const bakeBudget = { max: Infinity, used: 0 };
 
 const cache = new Map();
+export const pixelStats = { bakes: 0, ms: 0 }; // đo chi phí dựng sprite (dùng khi tối ưu cho máy yếu)
 const MAX_CACHE = 2600;
 
 const r8 = (c) => c & 255, g8 = (c) => (c >>> 8) & 255, b8 = (c) => (c >>> 16) & 255;
@@ -24,7 +27,7 @@ function reducePalette(data, k) {
   const seeds = [...hist.entries()].sort((a, b) => b[1] - a[1]).slice(0, k).map(([key]) => [((key >> 8) & 15) * 17, ((key >> 4) & 15) * 17, (key & 15) * 17]);
   const C = seeds;
   const asg = new Int16Array(idx.length);
-  for (let it = 0; it < 4; it++) {
+  for (let it = 0; it < pixelState.kIters; it++) {
     const sum = C.map(() => [0, 0, 0, 0]);
     for (let n = 0; n < idx.length; n++) {
       const i = idx[n];
@@ -52,6 +55,9 @@ function reducePalette(data, k) {
 export function pixelSprite(key, bounds, draw, opts = {}) {
   let s = cache.get(key);
   if (s) return s;
+  if (opts.optional && bakeBudget.used >= bakeBudget.max) return null; // hết lượt dựng: người gọi dùng tạm sprite cũ
+  bakeBudget.used++;
+  const t0 = performance.now();
   const [x0, y0, x1, y1] = bounds;
   const w = Math.ceil((x1 - x0) / PX) + 2, h = Math.ceil((y1 - y0) / PX) + 2;
   const c = document.createElement('canvas');
@@ -81,7 +87,23 @@ export function pixelSprite(key, bounds, draw, opts = {}) {
   s = { canvas: c, x0: x0 - PX, y0: y0 - PX, w: w * PX, h: h * PX };
   if (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value);
   cache.set(key, s);
+  pixelStats.bakes++; pixelStats.ms += performance.now() - t0;
   return s;
+}
+
+/** Bản chớp trắng (trúng đạn) của một sprite: phủ màu lên chính các điểm đặc, rẻ hơn dựng lại từ vector. */
+export function tinted(s, color, tag) {
+  const k = 'tint' + tag;
+  if (s[k]) return s[k];
+  const c = document.createElement('canvas');
+  c.width = s.canvas.width; c.height = s.canvas.height;
+  const g = c.getContext('2d');
+  g.drawImage(s.canvas, 0, 0);
+  g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = color;
+  g.fillRect(0, 0, c.width, c.height);
+  s[k] = { canvas: c, x0: s.x0, y0: s.y0, w: s.w, h: s.h };
+  return s[k];
 }
 
 /** Vẽ sprite đã đệm tại gốc hiện tại của ctx, căn theo lưới pixel. */

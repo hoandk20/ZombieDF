@@ -36,15 +36,17 @@ export class PixelFx {
     this.img = this.cctx ? this.cctx.createImageData(PW, PH) : null;
     this.list = [];
     this.seed = 1;
+    this.maxActive = MAX_ACTIVE;
+    this.lifeMul = 1; // chế độ nhẹ: ít hiệu ứng hơn, tắt sớm hơn
   }
 
   /** Thêm một hiệu ứng tại toạ độ của game (x, y là điểm chạm đất / tâm). */
   spawn(kind, x, y, opts = {}) {
     const mod = EFFECTS[kind];
     if (!mod) return null;
-    if (this.list.length >= MAX_ACTIVE) this.list.shift(); // quá đông thì bỏ hiệu ứng cũ nhất
+    if (this.list.length >= this.maxActive) this.list.shift(); // quá đông thì bỏ hiệu ứng cũ nhất
     const fx = createFx(mod, { seed: this.seed++ % 997, ...opts, x: Math.round(x / PFX_SCALE), y: Math.round(y / PFX_SCALE) });
-    fx.life = LIFE[kind] ?? 2;
+    fx.life = (LIFE[kind] ?? 2) * this.lifeMul;
     this.list.push(fx);
     return fx;
   }

@@ -13,7 +13,7 @@ import { saveGame } from './save.js';
 import { drawShot } from './cine.js';
 import { L } from './i18n.js';
 import { PixelFx, PFX_PAL } from './pfx.js';
-import { pixelState, pixelSprite, blit, pixelizeBackground, PX } from './pixel.js';
+import { pixelState, pixelSprite, blit, pixelizeBackground, PX, bakeBudget } from './pixel.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -117,6 +117,44 @@ export class Game {
     this.gibs = [];
     this.rings = [];
     this.dctx.clearRect(0, 0, W, H);
+    this.decalsBg = null;
+  }
+
+  // Chế độ nhẹ cho máy cầm tay yếu (Powerboat trên ARM): vết máu vẽ chung với nền ở lưới pixel,
+  // sương mù và viền tối dùng ảnh dựng sẵn thay cho gradient mỗi khung, giới hạn số sprite dựng mới mỗi khung.
+  setLite() {
+    this.lite = true;
+    pixelState.lite = true;
+    pixelState.kIters = 2;
+    bakeBudget.max = 2;
+    if (this.pfx) { this.pfx.maxActive = 6; this.pfx.lifeMul = 0.6; }
+    this.decals.width = W / PX; this.decals.height = H / PX;
+    this.dctx = this.decals.getContext('2d');
+    this.dctx.setTransform(1 / PX, 0, 0, 1 / PX, 0, 0);
+    this.decalsBg = null;
+  }
+
+  // ảnh dựng sẵn ở lưới pixel (480×270)
+  liteSprite(key, w, h, draw) {
+    this.liteSprites = this.liteSprites || {};
+    if (!this.liteSprites[key]) {
+      const c = document.createElement('canvas');
+      c.width = Math.round(w / PX); c.height = Math.round(h / PX);
+      const g = c.getContext('2d');
+      g.setTransform(1 / PX, 0, 0, 1 / PX, 0, 0);
+      draw(g);
+      this.liteSprites[key] = c;
+    }
+    return this.liteSprites[key];
+  }
+  vignetteSprite(dark) {
+    return this.liteSprite('vig' + (dark ? 'D' : ''), W, H, (g) => {
+      if (dark) { g.fillStyle = 'rgba(4,4,14,0.2)'; g.fillRect(0, 0, W, H); }
+      const v = g.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, H);
+      v.addColorStop(0, 'rgba(0,0,0,0)');
+      v.addColorStop(1, 'rgba(0,0,0,0.6)');
+      g.fillStyle = v; g.fillRect(0, 0, W, H);
+    });
   }
 
   // ---------- Input ----------
@@ -1570,10 +1608,21 @@ export class Game {
     ctx.save();
     if (this.shake > 0 && this.settings.shake) ctx.translate(rand(-1, 1) * this.shake, rand(-1, 1) * this.shake);
     if (this.state === 'night' && this.settings.shake) ctx.translate(Math.sin(this.time * 0.7) * 1.4, Math.cos(this.time * 0.53) * 1); // máy quay cầm tay
-    if (px) { ctx.imageSmoothingEnabled = false; ctx.drawImage(this.bgPixel(), 0, 0, W, H); ctx.imageSmoothingEnabled = true; }
-    else ctx.drawImage(this.bg(), 0, 0);
-    this.drawFog(ctx, 0.6);
-    ctx.drawImage(this.decals, 0, 0);
+    bakeBudget.used = 0;
+    if (this.lite) { // vết máu đã vẽ thẳng lên bản sao của nền: chỉ một lần vẽ ảnh
+      const bg = this.bgPixel();
+      if (this.decalsBg !== bg) {
+        this.dctx.save(); this.dctx.setTransform(1, 0, 0, 1, 0, 0); this.dctx.drawImage(bg, 0, 0); this.dctx.restore();
+        this.decalsBg = bg;
+      }
+      ctx.imageSmoothingEnabled = false; ctx.drawImage(this.decals, 0, 0, W, H); ctx.imageSmoothingEnabled = true;
+      this.drawFog(ctx, 0.6);
+    } else {
+      if (px) { ctx.imageSmoothingEnabled = false; ctx.drawImage(this.bgPixel(), 0, 0, W, H); ctx.imageSmoothingEnabled = true; }
+      else ctx.drawImage(this.bg(), 0, 0);
+      this.drawFog(ctx, 0.6);
+      ctx.drawImage(this.decals, 0, 0);
+    }
 
     // nhân vật + hàng rào
     for (const s of this.survivorState) {
@@ -1734,7 +1783,8 @@ export class Game {
       ctx.fillRect(m.x, m.y, m.s * 1.6, m.s * 1.6);
     }
     // đêm tối hơn: chỉ đèn pin và ánh lửa mới thấy rõ
-    if (inGame && this.state !== 'gameover') { ctx.fillStyle = 'rgba(4,4,14,0.2)'; ctx.fillRect(-20, -20, W + 40, H + 40); }
+    if (this.lite && px) ctx.drawImage(this.vignetteSprite(inGame && this.state !== 'gameover'), 0, 0, W, H); // viền tối dựng sẵn (thay cả hai lớp)
+    else if (inGame && this.state !== 'gameover') { ctx.fillStyle = 'rgba(4,4,14,0.2)'; ctx.fillRect(-20, -20, W + 40, H + 40); }
 
     // ánh sáng cộng dồn: chớp súng, vụ nổ, cửa sổ nhà
     ctx.globalCompositeOperation = 'lighter';
@@ -1850,11 +1900,13 @@ export class Game {
     if (this.state === 'victory') this.drawRescue(ctx);
 
     // viền tối + cảnh báo máu thấp
-    const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, H);
-    v.addColorStop(0, 'rgba(0,0,0,0)');
-    v.addColorStop(1, 'rgba(0,0,0,0.6)');
-    ctx.fillStyle = v;
-    ctx.fillRect(0, 0, W, H);
+    if (!(this.lite && px)) {
+      const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, H);
+      v.addColorStop(0, 'rgba(0,0,0,0)');
+      v.addColorStop(1, 'rgba(0,0,0,0.6)');
+      ctx.fillStyle = v;
+      ctx.fillRect(0, 0, W, H);
+    }
     if (inGame) {
       const danger = hpRatio < 0.3 ? (1 - hpRatio / 0.3) * (0.55 + Math.sin(this.time * 6) * 0.25) : 0;
       const red = Math.min(0.75, danger * 0.6 + this.hurtFlash);
@@ -2190,6 +2242,20 @@ export class Game {
   drawFog(ctx, layer) {
     const f = this.weather.fog * (layer < 1 ? 0.7 : 0.5);
     if (f <= 0) return;
+    if (this.lite) { // một đám sương dựng sẵn, vẽ với độ mờ thay đổi
+      const fa = Math.round(Math.min(1, f) * 40) / 40; // độ mờ nằm sẵn trong ảnh: vẽ không cần globalAlpha (nhanh hơn)
+      const spr = this.liteSprite('fog' + fa, 560, 180, (g) => {
+        const gr = g.createRadialGradient(280, 90, 0, 280, 90, 280);
+        gr.addColorStop(0, `rgba(150,140,175,${fa})`); gr.addColorStop(1, 'rgba(150,140,175,0)');
+        g.fillStyle = gr; g.fillRect(0, 0, 560, 180);
+      });
+      for (let i = 0; i < 3; i++) {
+        const x = ((this.time * (12 + i * 7) * (layer < 1 ? 0.6 : 1) + i * 380) % (W + 600)) - 300;
+        const y = layer < 1 ? HORIZON - 10 + i * 8 : LANE_MAX - 20 + i * 10;
+        ctx.drawImage(spr, Math.round((x - 280) / PX) * PX, Math.round((y - 90) / PX) * PX, 560, 180);
+      }
+      return;
+    }
     for (let i = 0; i < 3; i++) {
       const x = ((this.time * (12 + i * 7) * (layer < 1 ? 0.6 : 1) + i * 380) % (W + 600)) - 300;
       const y = layer < 1 ? HORIZON - 10 + i * 8 : LANE_MAX - 20 + i * 10;
